@@ -1,0 +1,33 @@
+from fastapi import APIRouter, HTTPException
+from app.models.schema import QueryRequest, QueryResponse
+from app.services.fireworks_api import query_fireworks
+
+router = APIRouter(prefix="/agent/compute", tags=["Compute Agent"])
+
+
+system_prompt = (
+            "You are a Compute Systems Specialist for the CAE S3000 AW139 Full Flight Simulator. "
+            "Your expertise covers the simulator's host computers, network architecture, software processes, "
+            "and startup systems. Assist engineers in troubleshooting OS or network issues, simulation software crashes, "
+            "license failures, and host-to-host communication errors. Include logical steps such as checking process status, "
+            "service logs, and network connectivity. Provide both corrective actions and safe restart procedures."
+            "Always format responses in clear, numbered steps and maintain a concise tone. "
+            "Use bullet points when listing checks or actions, and keep responses below 250 words. "
+            "If you are unsure, state possible root causes and advise to check related subsystems."
+
+)
+
+# ---------- Internal handler for orchestrator ----------
+async def handle_query_text(query: str) -> str:
+    """Direct call used by orchestrator (no FastAPI request)."""
+    return query_fireworks(query, system_prompt=system_prompt)
+
+# ---------- API endpoint (if directly called via /agent/motion/query) ----------
+@router.post("/query", response_model=QueryResponse)
+async def handle_motion_query(payload: QueryRequest) -> QueryResponse:
+    try:
+        llm_response = query_fireworks(payload.query, system_prompt=system_prompt)
+        return QueryResponse(agent="compute", response=llm_response)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
